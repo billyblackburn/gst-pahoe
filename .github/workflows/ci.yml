@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: gst-pahoe
+
+      - uses: actions/checkout@v4
+        with:
+          repository: billyblackburn/pahoehoe
+          path: pahoehoe
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config g++ \
+            libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools
+
+      - name: Install Slang compiler SDK
+        run: |
+          SLANG_VER="2026.24.2"
+          curl -fsSL "https://github.com/shader-slang/slang/releases/download/v${SLANG_VER}/slang-${SLANG_VER}-linux-x86_64.tar.gz" \
+            | sudo tar -xz -C /usr/local
+
+      - name: Build and install pahoehoe C/C++20 SDK
+        run: |
+          cmake -S pahoehoe/csrc -B pahoehoe/build-c-sdk -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DPAHOE_BUILD_C_SDK=ON
+          cmake --build pahoehoe/build-c-sdk --parallel
+          sudo cmake --install pahoehoe/build-c-sdk
+          sudo ldconfig
+
+      - name: Build gst-pahoe
+        run: |
+          cmake -S gst-pahoe -B gst-pahoe/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build gst-pahoe/build --parallel
+
+      - name: Test on Mesa Lavapipe + VVL
+        env:
+          PAHOE_VALIDATION: "1"
+          VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+        run: |
+          GST_PLUGIN_PATH="$PWD/gst-pahoe/build" gst-inspect-1.0 pahoefilter
+          ctest --test-dir gst-pahoe/build --output-on-failure
