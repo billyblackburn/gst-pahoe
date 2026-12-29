@@ -66,10 +66,24 @@ std::vector<CapturedFrame> run_pipeline_with_frames(
 
     GstStateChangeReturn scr = gst_element_set_state(pipe, GST_STATE_PLAYING);
     if (scr == GST_STATE_CHANGE_FAILURE) {
+        std::string extra;
+        GstBus *bus = gst_element_get_bus(pipe);
+        if (GstMessage *msg = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR)) {
+            GError *e = nullptr;
+            gchar *dbg = nullptr;
+            gst_message_parse_error(msg, &e, &dbg);
+            if (e && e->message) extra += std::string(" | ") + e->message;
+            if (dbg) extra += std::string(" | ") + dbg;
+            g_clear_error(&e);
+            g_free(dbg);
+            gst_message_unref(msg);
+        }
+        gst_object_unref(bus);
+        gst_element_set_state(pipe, GST_STATE_NULL);
         gst_object_unref(src);
         gst_object_unref(sink);
         gst_object_unref(pipe);
-        throw std::runtime_error("pipeline failed to enter PLAYING: " + desc);
+        throw std::runtime_error("pipeline failed to enter PLAYING: " + desc + extra);
     }
 
     for (std::size_t i = 0; i < in_frames.size(); ++i) {
