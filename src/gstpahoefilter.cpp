@@ -336,7 +336,7 @@ void append_dmabuf_struct(
     } else {
         gst_structure_take_value(s, "drm-format", &list);
     }
-    gst_caps_append_structure_full(caps, s, gst_caps_features_new_single_static_str(GST_CAPS_FEATURE_MEMORY_DMABUF));
+    gst_caps_append_structure_full(caps, s, gst_caps_features_new_single(GST_CAPS_FEATURE_MEMORY_DMABUF));
 }
 
 struct PahoeFilterPriv {
