@@ -80,7 +80,38 @@ struct Params {
   - `[[vk::binding(3, 0)]] RWStructuredBuffer<uint> y_out;` (4 Y bytes/uint)
   - `[[vk::binding(4, 0)]] RWStructuredBuffer<uint> uv_out;` (2 UV pairs/uint)
 
-See [`shaders/edge_neon.slang`](shaders/edge_neon.slang) and [`shaders/vignette_grade.slang`](shaders/vignette_grade.slang).
+See [`shaders/edge_neon.slang`](shaders/edge_neon.slang), [`shaders/vignette_grade.slang`](shaders/vignette_grade.slang),
+and [`shaders/neon_edges.slang`](shaders/neon_edges.slang).
+
+## Clip filter demo
+
+[`examples/filter_clip.sh`](examples/filter_clip.sh) runs a 1920x1080@60 clip through the custom
+`neon_edges.slang` shader, hands the frames to a chained `pahoefilter effect=grade` pass over
+zero-copy DMA-BUF, and encodes the result with FFmpeg's Vulkan H.264 encoder:
+
+```bash
+GST_LAUNCH=gst-launch-1.0 FFMPEG=ffmpeg examples/filter_clip.sh input.mp4 output.mp4
+```
+
+Equivalent pure-GStreamer pipeline (shown in the Demo 2 code-card video):
+
+```bash
+gst-launch-1.0 -q \
+  filesrc location=wave.mp4 ! decodebin ! \
+  videoconvert ! video/x-raw,format=RGBA ! \
+  pahoefilter shader-file=shaders/neon_edges.slang \
+      strength=1.0 param1=0.35 param2=0.5 ! \
+  'video/x-raw(memory:DMABuf),format=DMA_DRM' ! \
+  pahoefilter effect=grade strength=0.85 \
+      param2=0.12 param3=0.15 ! \
+  videoconvert ! x264enc ! mp4mux ! \
+  filesink location=out.mp4
+```
+
+Verified on Steam Deck (RADV VANGOGH, Mesa 26.2.8): `pahoefilter` 1 is configured
+`in=SystemMemory, out=DMABuf` and `pahoefilter` 2 `in=DMABuf, out=DMABuf`; the two-filter
+zero-copy chain processed 600 frames of 1920x1080 RGBA in 3.48 s (~173 fps). The clip encode
+path uses the host only after the second filter stage (for FFmpeg or `x264enc`).
 
 ## License
 
